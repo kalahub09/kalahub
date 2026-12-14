@@ -24,7 +24,7 @@ export const authConfigurationError = [
   !firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId || !firebaseConfig.appId,
   !supabaseUrl || !supabaseAnonKey,
 ].some(Boolean)
-  ? 'Firebase and Supabase client configuration is missing. Add the EXPO_PUBLIC_* values from .env.example.'
+  ? 'Secure sign-in is not configured yet. Please contact Kalahub support.'
   : ''
 
 export const googleClientIds = {

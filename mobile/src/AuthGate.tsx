@@ -46,7 +46,12 @@ import type { AuthUserInfo } from './auth'
 WebBrowser.maybeCompleteAuthSession()
 
 function authErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message
+  if (error instanceof Error) {
+    if (/firebase|supabase|auth\/|row level security/i.test(error.message)) {
+      return 'Sign-in could not be completed. Please try again.'
+    }
+    return error.message
+  }
   return 'Authentication failed. Please try again.'
 }
 
@@ -258,7 +263,7 @@ export default function MobileAuthGate({
               <Pressable accessibilityRole="button" onPress={() => { setAuthMode('phone'); setAuthError('') }}><Text style={styles.authSwitch}>Use mobile OTP instead</Text></Pressable>
             </>
           )}
-          <Text style={styles.authFootnote}>Firebase authentication · Supabase Row Level Security</Text>
+          <Text style={styles.authFootnote}>Secure account access and protected booking data</Text>
           <View nativeID="auth-recaptcha" />
         </View>
       </ScrollView>

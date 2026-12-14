@@ -21,7 +21,12 @@ import type { AuthUserInfo } from './auth'
 import App from './App'
 
 function authErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message
+  if (error instanceof Error) {
+    if (/firebase|supabase|auth\/|row level security/i.test(error.message)) {
+      return 'Sign-in could not be completed. Please try again.'
+    }
+    return error.message
+  }
   return 'Authentication failed. Please try again.'
 }
 
@@ -155,7 +160,7 @@ export default function AuthGate() {
       <section className="auth-hero">
         <div className="auth-brand"><span>K</span><div><strong>kalahub</strong><small>Good work, close by.</small></div></div>
         <div className="auth-hero-copy"><small>LOCAL SERVICES, SIMPLIFIED</small><h1>Trusted skilled workers at your doorstep.</h1><p>Discover nearby professionals, share your booking details, and track only the worker you booked.</p></div>
-        <div className="auth-trust"><span>✓</span><p><strong>Verified professionals</strong><small>Secure Firebase login and Supabase-protected bookings.</small></p></div>
+        <div className="auth-trust"><span>✓</span><p><strong>Verified professionals</strong><small>Secure sign-in and protected bookings.</small></p></div>
       </section>
       <section className="auth-card">
         <label className="auth-language"><span>{text.language}</span><select value={language} onChange={(event) => {
@@ -195,7 +200,7 @@ export default function AuthGate() {
           </>
         )}
         <div id="auth-recaptcha" />
-        <small className="auth-footnote">Firebase authentication · Supabase Row Level Security</small>
+        <small className="auth-footnote">Secure account access and protected booking data</small>
       </section>
     </main>
   )
