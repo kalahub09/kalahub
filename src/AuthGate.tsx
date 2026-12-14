@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   createUserWithEmailAndPassword,
@@ -11,8 +11,9 @@ import {
 } from 'firebase/auth'
 import { authLanguages, authText } from './authLocalization'
 import type { AuthLanguage } from './authLocalization'
-import { authConfigurationError, getFirebaseAuth, supabase, syncSupabaseSession } from './auth'
+import { authConfigurationError, getFirebaseAuth, supabase } from './auth'
 import type { AuthUserInfo } from './auth'
+import type { User } from 'firebase/auth'
 import App from './App'
 
 export default function AuthGate() {
@@ -20,13 +21,24 @@ export default function AuthGate() {
   const [checkingAuth, setCheckingAuth] = useState(!authConfigurationError)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [createAccount, setCreateAccount] = useState(false)
   const [language, setLanguage] = useState<AuthLanguage>(() => {
     const saved = localStorage.getItem('kalahub.auth.language')
     return authLanguages.some((item) => item.code === saved) ? saved as AuthLanguage : 'en'
   })
   const [submitting, setSubmitting] = useState(false)
+  const authCompletedRef = useRef(false)
   const text = authText(language)
+
+  const completeFirebaseAuth = (user: User) => {
+    authCompletedRef.current = true
+    setAuthUser({
+      email: user.email ?? '',
+      displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
+    })
+    setCheckingAuth(false)
+  }
 
   useEffect(() => {
     if (authConfigurationError) {
@@ -36,22 +48,21 @@ export default function AuthGate() {
     const unsubscribe = onAuthStateChanged(getFirebaseAuth(), async (user) => {
       if (!active) return
       if (!user) {
+        if (authCompletedRef.current) return
         setAuthUser(null)
         setCheckingAuth(false)
         return
       }
       try {
-        const idToken = await user.getIdToken()
-        await syncSupabaseSession(idToken)
         if (!active) return
         setAuthUser({
           email: user.email ?? '',
           displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
         })
+        setCheckingAuth(false)
       } catch (error) {
         if (!active) return
-        console.error('Kalahub authentication failed.', error)
-        await signOut(getFirebaseAuth())
+        console.warn('Kalahub authentication state could not be read.', error)
       } finally {
         if (active) setCheckingAuth(false)
       }
@@ -74,7 +85,8 @@ export default function AuthGate() {
   }
 
   const googleSignIn = () => authenticate(async () => {
-    await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
+    const credential = await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
+    completeFirebaseAuth(credential.user)
   })
 
   const emailSignIn = (event: FormEvent<HTMLFormElement>) => {
@@ -87,10 +99,12 @@ export default function AuthGate() {
       if (createAccount && !credential.user.displayName) {
         await updateProfile(credential.user, { displayName: email.trim().split('@')[0] })
       }
+      completeFirebaseAuth(credential.user)
     })
   }
 
   const signOutUser = async () => {
+    authCompletedRef.current = false
     try {
       await signOut(getFirebaseAuth())
       await supabase?.auth.signOut()
@@ -102,6 +116,7 @@ export default function AuthGate() {
   if (checkingAuth) {
     return <main className="auth-page"><section className="auth-card"><span className="auth-loader" />Loading secure account…</section></main>
   }
+  // eslint-disable-next-line react-hooks/refs -- The sign-out callback resets the auth race guard.
   if (authUser) return <App authUser={authUser} onSignOut={() => { void signOutUser() }} />
 
   return (
@@ -120,7 +135,7 @@ export default function AuthGate() {
         <div className="auth-heading"><small>{text.welcome}</small><h1>{createAccount ? text.create : 'Login with email'}</h1><p>Use your email and password to continue.</p></div>
             <form onSubmit={emailSignIn}>
               <label>{text.email}<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-              <label>{text.password}<input type="password" autoComplete={createAccount ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /></label>
+              <label>{text.password}<div className="auth-password-input"><input type={showPassword ? 'text' : 'password'} autoComplete={createAccount ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? 'Hide' : 'Show'}</button></div></label>
               <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</button>
             </form>
             <button className="auth-switch" type="button" onClick={() => setCreateAccount((value) => !value)}>{createAccount ? text.existingAccount : text.newAccount}</button>

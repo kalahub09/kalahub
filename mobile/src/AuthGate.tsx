@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   createUserWithEmailAndPassword,
@@ -33,9 +33,9 @@ import {
   getFirebaseAuth,
   googleClientIds,
   supabase,
-  syncSupabaseSession,
 } from './auth'
 import type { AuthUserInfo } from './auth'
+import type { User } from 'firebase/auth'
 
 WebBrowser.maybeCompleteAuthSession()
 
@@ -48,10 +48,20 @@ export default function MobileAuthGate({
   const [checkingAuth, setCheckingAuth] = useState(!authConfigurationError)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [createAccount, setCreateAccount] = useState(false)
   const [language, setLanguage] = useState<AuthLanguage>('en')
   const [submitting, setSubmitting] = useState(false)
+  const authCompletedRef = useRef(false)
   const text = authText(language)
+  const completeFirebaseAuth = (user: User) => {
+    authCompletedRef.current = true
+    setAuthUser({
+      email: user.email ?? '',
+      displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
+    })
+    setCheckingAuth(false)
+  }
   const [request, response, promptAsync] = Google.useAuthRequest({
     responseType: ResponseType.IdToken,
     ...googleClientIds,
@@ -70,22 +80,21 @@ export default function MobileAuthGate({
     const unsubscribe = onAuthStateChanged(getFirebaseAuth(), async (user) => {
       if (!active) return
       if (!user) {
+        if (authCompletedRef.current) return
         setAuthUser(null)
         setCheckingAuth(false)
         return
       }
       try {
-        const idToken = await user.getIdToken()
-        await syncSupabaseSession(idToken)
         if (!active) return
         setAuthUser({
           email: user.email ?? '',
           displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
         })
+        setCheckingAuth(false)
       } catch (error) {
         if (!active) return
-        console.error('Kalahub authentication failed.', error)
-        await signOut(getFirebaseAuth())
+        console.warn('Kalahub authentication state could not be read.', error)
       } finally {
         if (active) setCheckingAuth(false)
       }
@@ -107,7 +116,8 @@ export default function MobileAuthGate({
       setSubmitting(true)
       const credential = GoogleAuthProvider.credential(idToken, response.authentication?.accessToken)
       try {
-        await signInWithCredential(getFirebaseAuth(), credential)
+        const result = await signInWithCredential(getFirebaseAuth(), credential)
+        completeFirebaseAuth(result.user)
       } catch (error) {
         console.error('Kalahub Google sign-in failed.', error)
       } finally {
@@ -130,7 +140,8 @@ export default function MobileAuthGate({
   const googleSignIn = () => {
     if (Platform.OS === 'web') {
       void authenticate(async () => {
-        await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
+        const credential = await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
+        completeFirebaseAuth(credential.user)
       })
       return
     }
@@ -146,10 +157,12 @@ export default function MobileAuthGate({
       if (createAccount && !credential.user.displayName) {
         await updateProfile(credential.user, { displayName: email.trim().split('@')[0] })
       }
+      completeFirebaseAuth(credential.user)
     })
   }
 
   const signOutUser = async () => {
+    authCompletedRef.current = false
     try {
       await signOut(getFirebaseAuth())
       await supabase?.auth.signOut()
@@ -161,7 +174,8 @@ export default function MobileAuthGate({
   if (checkingAuth) {
     return <SafeAreaView style={styles.authPage}><View style={styles.loadingCard}><ActivityIndicator color="#171717" /><Text style={styles.loadingText}>Loading secure account…</Text></View></SafeAreaView>
   }
-  if (authUser) return children(authUser, () => { void signOutUser() })
+  // eslint-disable-next-line react-hooks/refs -- The sign-out callback resets the auth race guard.
+  if (authUser) return children(authUser, signOutUser)
 
   return (
     <SafeAreaView style={styles.authPage}>
@@ -181,7 +195,7 @@ export default function MobileAuthGate({
               <Text style={styles.fieldLabel}>{text.email}</Text>
               <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" style={styles.input} placeholder="you@example.com" placeholderTextColor="#8b8d86" />
               <Text style={styles.fieldLabel}>{text.password}</Text>
-              <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete={createAccount ? 'new-password' : 'current-password'} style={styles.input} placeholder="Minimum 6 characters" placeholderTextColor="#8b8d86" />
+              <View style={styles.passwordInput}><TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPassword} autoComplete={createAccount ? 'new-password' : 'current-password'} style={styles.passwordTextInput} placeholder="Minimum 6 characters" placeholderTextColor="#8b8d86" /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((visible) => !visible)} style={styles.passwordToggle}><Text style={styles.passwordToggleText}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable></View>
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={emailSignIn} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</Text></Pressable>
               <Pressable accessibilityRole="button" onPress={() => setCreateAccount((value) => !value)}><Text style={styles.authSwitch}>{createAccount ? text.existingAccount : text.newAccount}</Text></Pressable>
               <View style={styles.divider}><View /><Text>{text.or}</Text><View /></View>
@@ -224,6 +238,10 @@ const styles = StyleSheet.create({
   divider: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   fieldLabel: { marginBottom: 7, color: '#54564f', fontSize: 11, fontWeight: '800' },
   input: { height: 50, marginBottom: 14, borderWidth: 1, borderColor: '#deddd5', borderRadius: 12, paddingHorizontal: 14, color: '#171717', fontSize: 14 },
+  passwordInput: { height: 50, marginBottom: 14, borderWidth: 1, borderColor: '#deddd5', borderRadius: 12, flexDirection: 'row', overflow: 'hidden' },
+  passwordTextInput: { flex: 1, paddingHorizontal: 14, color: '#171717', fontSize: 14 },
+  passwordToggle: { width: 66, borderLeftWidth: 1, borderLeftColor: '#deddd5', backgroundColor: '#f7f6f1', alignItems: 'center', justifyContent: 'center' },
+  passwordToggleText: { color: '#685812', fontSize: 11, fontWeight: '800' },
   otpInput: { textAlign: 'center', letterSpacing: 9, fontSize: 20 },
   phoneInput: { minHeight: 50, marginBottom: 14, borderWidth: 1, borderColor: '#deddd5', borderRadius: 12, flexDirection: 'row', overflow: 'hidden' },
   countryButton: { minWidth: 150, maxWidth: 180, paddingHorizontal: 10, borderRightWidth: 1, borderRightColor: '#deddd5', backgroundColor: '#f7f6f1', alignItems: 'center', justifyContent: 'center' },
