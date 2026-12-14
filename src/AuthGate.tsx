@@ -109,7 +109,7 @@ export default function AuthGate() {
       const normalized = parsed.number
       if (!recaptchaVerifier.current) {
         recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', {
-          size: 'invisible',
+          size: 'normal',
         })
       }
       const confirmation = await signInWithPhoneNumber(getFirebaseAuth(), normalized, recaptchaVerifier.current)
@@ -199,7 +199,7 @@ export default function AuthGate() {
             <button className="auth-switch" type="button" onClick={() => { setAuthMode('phone'); setAuthError('') }}>Use mobile OTP instead</button>
           </>
         )}
-        <div id="auth-recaptcha" />
+        <div id="auth-recaptcha" className="auth-recaptcha" />
         <small className="auth-footnote">Secure account access and protected booking data</small>
       </section>
     </main>

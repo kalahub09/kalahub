@@ -182,7 +182,7 @@ export default function MobileAuthGate({
       const parsed = parsePhoneNumberFromString(phone, countryCode as CountryCode)
       if (!parsed?.isValid()) throw new Error('Enter a valid mobile number for the selected country.')
       if (!recaptchaVerifier.current) {
-        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', { size: 'invisible' })
+        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', { size: 'normal' })
       }
       const confirmation = await signInWithPhoneNumber(getFirebaseAuth(), parsed.number, recaptchaVerifier.current)
       setConfirmationResult(confirmation)
