@@ -20,20 +20,9 @@ import { authConfigurationError, getFirebaseAuth, supabase, syncSupabaseSession 
 import type { AuthUserInfo } from './auth'
 import App from './App'
 
-function authErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    if (/firebase|supabase|auth\/|row level security/i.test(error.message)) {
-      return 'Sign-in could not be completed. Please try again.'
-    }
-    return error.message
-  }
-  return 'Authentication failed. Please try again.'
-}
-
 export default function AuthGate() {
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null)
   const [checkingAuth, setCheckingAuth] = useState(!authConfigurationError)
-  const [authError, setAuthError] = useState(authConfigurationError)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [createAccount, setCreateAccount] = useState(false)
@@ -70,10 +59,9 @@ export default function AuthGate() {
           email: user.email ?? '',
           displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
         })
-        setAuthError('')
       } catch (error) {
         if (!active) return
-        setAuthError(authErrorMessage(error))
+        console.error('Kalahub authentication failed.', error)
         await signOut(getFirebaseAuth())
       } finally {
         if (active) setCheckingAuth(false)
@@ -87,11 +75,10 @@ export default function AuthGate() {
 
   const authenticate = async (action: () => Promise<unknown>) => {
     setSubmitting(true)
-    setAuthError('')
     try {
       await action()
     } catch (error) {
-      setAuthError(authErrorMessage(error))
+      console.error('Kalahub authentication failed.', error)
     } finally {
       setSubmitting(false)
     }
@@ -141,12 +128,11 @@ export default function AuthGate() {
   }
 
   const signOutUser = async () => {
-    setAuthError('')
     try {
       await signOut(getFirebaseAuth())
       await supabase?.auth.signOut()
     } catch (error) {
-      setAuthError(authErrorMessage(error))
+      console.error('Kalahub sign-out failed.', error)
     }
   }
 
@@ -172,31 +158,28 @@ export default function AuthGate() {
         {confirmationResult ? (
           <form onSubmit={verifyPhoneOtp}>
             <label>{text.otp}<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} maxLength={6} required /></label>
-            {authError && <p className="auth-error" role="alert">{authError}</p>}
             <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Verifying…' : text.verifyOtp}</button>
-            <button className="auth-switch" type="button" onClick={() => { setConfirmationResult(null); setOtp(''); setAuthError('') }}>{text.changeNumber}</button>
+            <button className="auth-switch" type="button" onClick={() => { setConfirmationResult(null); setOtp('') }}>{text.changeNumber}</button>
           </form>
         ) : authMode === 'phone' ? (
           <>
             <form onSubmit={sendPhoneOtp}>
               <label>{text.mobile}<div className="auth-phone-input"><select aria-label="Country calling code" value={countryCode} onChange={(event) => setCountryCode(event.target.value)}>{authCountries.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select><input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="98765 43210" required /></div></label>
-              {authError && <p className="auth-error" role="alert">{authError}</p>}
               <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Sending OTP…' : text.getOtp}</button>
             </form>
             <div className="auth-divider"><span>{text.or}</span></div>
             <button className="auth-google" type="button" disabled={submitting || Boolean(authConfigurationError)} onClick={googleSignIn}><span className="google-mark">G</span>{text.google}</button>
-            <button className="auth-switch" type="button" onClick={() => { setAuthMode('email'); setAuthError('') }}>{text.emailInstead}</button>
+            <button className="auth-switch" type="button" onClick={() => setAuthMode('email')}>{text.emailInstead}</button>
           </>
         ) : (
           <>
             <form onSubmit={emailSignIn}>
               <label>{text.email}<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
               <label>{text.password}<input type="password" autoComplete={createAccount ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /></label>
-              {authError && <p className="auth-error" role="alert">{authError}</p>}
               <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</button>
             </form>
-            <button className="auth-switch" type="button" onClick={() => { setCreateAccount((value) => !value); setAuthError('') }}>{createAccount ? text.existingAccount : text.newAccount}</button>
-            <button className="auth-switch" type="button" onClick={() => { setAuthMode('phone'); setAuthError('') }}>Use mobile OTP instead</button>
+            <button className="auth-switch" type="button" onClick={() => setCreateAccount((value) => !value)}>{createAccount ? text.existingAccount : text.newAccount}</button>
+            <button className="auth-switch" type="button" onClick={() => setAuthMode('phone')}>Use mobile OTP instead</button>
           </>
         )}
         <div id="auth-recaptcha" hidden aria-hidden="true" />

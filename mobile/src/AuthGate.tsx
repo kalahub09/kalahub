@@ -45,16 +45,6 @@ import type { AuthUserInfo } from './auth'
 
 WebBrowser.maybeCompleteAuthSession()
 
-function authErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    if (/firebase|supabase|auth\/|row level security/i.test(error.message)) {
-      return 'Sign-in could not be completed. Please try again.'
-    }
-    return error.message
-  }
-  return 'Authentication failed. Please try again.'
-}
-
 export default function MobileAuthGate({
   children,
 }: {
@@ -62,7 +52,6 @@ export default function MobileAuthGate({
 }) {
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null)
   const [checkingAuth, setCheckingAuth] = useState(!authConfigurationError)
-  const [authError, setAuthError] = useState(authConfigurationError)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [createAccount, setCreateAccount] = useState(false)
@@ -106,10 +95,9 @@ export default function MobileAuthGate({
           email: user.email ?? '',
           displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Kalahub user',
         })
-        setAuthError('')
       } catch (error) {
         if (!active) return
-        setAuthError(authErrorMessage(error))
+        console.error('Kalahub authentication failed.', error)
         await signOut(getFirebaseAuth())
       } finally {
         if (active) setCheckingAuth(false)
@@ -126,16 +114,15 @@ export default function MobileAuthGate({
     void (async () => {
       const idToken = response.authentication?.idToken
       if (!idToken) {
-        setAuthError('Google did not return an identity token.')
+        console.error('Google did not return an identity token.')
         return
       }
       setSubmitting(true)
-      setAuthError('')
       const credential = GoogleAuthProvider.credential(idToken, response.authentication?.accessToken)
       try {
         await signInWithCredential(getFirebaseAuth(), credential)
       } catch (error) {
-        setAuthError(authErrorMessage(error))
+        console.error('Kalahub Google sign-in failed.', error)
       } finally {
         setSubmitting(false)
       }
@@ -144,11 +131,10 @@ export default function MobileAuthGate({
 
   const authenticate = async (action: () => Promise<unknown>) => {
     setSubmitting(true)
-    setAuthError('')
     try {
       await action()
     } catch (error) {
-      setAuthError(authErrorMessage(error))
+      console.error('Kalahub authentication failed.', error)
     } finally {
       setSubmitting(false)
     }
@@ -199,12 +185,11 @@ export default function MobileAuthGate({
   }
 
   const signOutUser = async () => {
-    setAuthError('')
     try {
       await signOut(getFirebaseAuth())
       await supabase?.auth.signOut()
     } catch (error) {
-      setAuthError(authErrorMessage(error))
+      console.error('Kalahub sign-out failed.', error)
     }
   }
 
@@ -232,9 +217,8 @@ export default function MobileAuthGate({
             <>
               <Text style={styles.fieldLabel}>{text.otp}</Text>
               <TextInput value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" maxLength={6} style={[styles.input, styles.otpInput]} placeholder="000000" placeholderTextColor="#8b8d86" />
-              {authError ? <Text style={styles.authError}>{authError}</Text> : null}
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={verifyPhoneOtp} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Verifying…' : text.verifyOtp}</Text></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => { setConfirmationResult(null); setOtp(''); setAuthError('') }}><Text style={styles.authSwitch}>{text.changeNumber}</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => { setConfirmationResult(null); setOtp('') }}><Text style={styles.authSwitch}>{text.changeNumber}</Text></Pressable>
             </>
           ) : authMode === 'phone' ? (
             <>
@@ -243,13 +227,12 @@ export default function MobileAuthGate({
                 <Pressable accessibilityRole="button" onPress={() => setCountryModalOpen(true)} style={styles.countryButton}><Text style={styles.countryButtonText}>{authCountries.find((country) => country.code === countryCode)?.name ?? countryCode} (+{authCountries.find((country) => country.code === countryCode)?.callingCode ?? ''})</Text></Pressable>
                 <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" style={styles.phoneNumberInput} placeholder="98765 43210" placeholderTextColor="#8b8d86" />
               </View>
-              {authError ? <Text style={styles.authError}>{authError}</Text> : null}
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={sendPhoneOtp} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Sending OTP…' : text.getOtp}</Text></Pressable>
               <View style={styles.divider}><View /><Text>{text.or}</Text><View /></View>
               <Pressable accessibilityRole="button" disabled={!request || !googleAuthAvailable || submitting || Boolean(authConfigurationError)} onPress={googleSignIn} style={styles.googleButton}>
                 <View style={styles.googleMark}><Text style={styles.googleMarkText}>G</Text></View><Text style={styles.googleButtonText}>{text.google}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => { setAuthMode('email'); setAuthError('') }}><Text style={styles.authSwitch}>{text.emailInstead}</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setAuthMode('email')}><Text style={styles.authSwitch}>{text.emailInstead}</Text></Pressable>
             </>
           ) : (
             <>
@@ -257,10 +240,9 @@ export default function MobileAuthGate({
               <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" style={styles.input} placeholder="you@example.com" placeholderTextColor="#8b8d86" />
               <Text style={styles.fieldLabel}>{text.password}</Text>
               <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete={createAccount ? 'new-password' : 'current-password'} style={styles.input} placeholder="Minimum 6 characters" placeholderTextColor="#8b8d86" />
-              {authError ? <Text style={styles.authError}>{authError}</Text> : null}
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={emailSignIn} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</Text></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => { setCreateAccount((value) => !value); setAuthError('') }}><Text style={styles.authSwitch}>{createAccount ? text.existingAccount : text.newAccount}</Text></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => { setAuthMode('phone'); setAuthError('') }}><Text style={styles.authSwitch}>Use mobile OTP instead</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setCreateAccount((value) => !value)}><Text style={styles.authSwitch}>{createAccount ? text.existingAccount : text.newAccount}</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setAuthMode('phone')}><Text style={styles.authSwitch}>Use mobile OTP instead</Text></Pressable>
             </>
           )}
           <Text style={styles.authFootnote}>Secure account access and protected booking data</Text>
@@ -308,7 +290,6 @@ const styles = StyleSheet.create({
   countryButton: { minWidth: 150, maxWidth: 180, paddingHorizontal: 10, borderRightWidth: 1, borderRightColor: '#deddd5', backgroundColor: '#f7f6f1', alignItems: 'center', justifyContent: 'center' },
   countryButtonText: { color: '#171717', fontSize: 10, fontWeight: '800' },
   phoneNumberInput: { flex: 1, minWidth: 0, paddingHorizontal: 12, color: '#171717', fontSize: 14 },
-  authError: { marginBottom: 12, padding: 10, borderRadius: 9, backgroundColor: '#fff1ed', color: '#9b4237', fontSize: 11, lineHeight: 16 },
   submitButton: { height: 50, borderRadius: 12, backgroundColor: '#ffd84d', alignItems: 'center', justifyContent: 'center' },
   submitButtonText: { color: '#171717', fontSize: 12, fontWeight: '900' },
   authSwitch: { paddingVertical: 13, color: '#685812', fontSize: 11, fontWeight: '800', textAlign: 'center' },
