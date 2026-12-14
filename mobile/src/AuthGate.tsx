@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   createUserWithEmailAndPassword,
@@ -6,22 +6,16 @@ import {
   onAuthStateChanged,
   signInWithCredential,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signInWithPopup,
-  RecaptchaVerifier,
   signOut,
   updateProfile,
 } from 'firebase/auth'
-import type { ConfirmationResult } from 'firebase/auth'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { parsePhoneNumberFromString } from 'libphonenumber-js'
-import type { CountryCode } from 'libphonenumber-js'
 import * as Google from 'expo-auth-session/providers/google'
 import { ResponseType } from 'expo-auth-session'
 import * as WebBrowser from 'expo-web-browser'
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -31,7 +25,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { authCountries, authLanguages, authText } from './authLocalization'
+import { authLanguages, authText } from './authLocalization'
 import type { AuthLanguage } from './authLocalization'
 import {
   authConfigurationError,
@@ -55,15 +49,8 @@ export default function MobileAuthGate({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [createAccount, setCreateAccount] = useState(false)
-  const [authMode, setAuthMode] = useState<'phone' | 'email'>(Platform.OS === 'web' ? 'phone' : 'email')
   const [language, setLanguage] = useState<AuthLanguage>('en')
-  const [countryCode, setCountryCode] = useState('IN')
-  const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState('')
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null)
-  const [countryModalOpen, setCountryModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const recaptchaVerifier = useRef<RecaptchaVerifier | null>(null)
   const text = authText(language)
   const [request, response, promptAsync] = Google.useAuthRequest({
     responseType: ResponseType.IdToken,
@@ -162,28 +149,6 @@ export default function MobileAuthGate({
     })
   }
 
-  const sendPhoneOtp = () => {
-    void authenticate(async () => {
-      if (Platform.OS !== 'web') throw new Error('Phone OTP is available in the mobile web preview. Native phone auth requires Firebase native setup.')
-      const parsed = parsePhoneNumberFromString(phone, countryCode as CountryCode)
-      if (!parsed?.isValid()) throw new Error('Enter a valid mobile number for the selected country.')
-      if (!recaptchaVerifier.current) {
-        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', { size: 'invisible' })
-      }
-      const confirmation = await signInWithPhoneNumber(getFirebaseAuth(), parsed.number, recaptchaVerifier.current)
-      setConfirmationResult(confirmation)
-      setOtp('')
-    })
-  }
-
-  const verifyPhoneOtp = () => {
-    void authenticate(async () => {
-      if (!confirmationResult) throw new Error('Request a new OTP and try again.')
-      if (!/^\d{6}$/.test(otp)) throw new Error('Enter the 6-digit OTP.')
-      await confirmationResult.confirm(otp)
-    })
-  }
-
   const signOutUser = async () => {
     try {
       await signOut(getFirebaseAuth())
@@ -211,47 +176,21 @@ export default function MobileAuthGate({
             void AsyncStorage.setItem('kalahub.auth.language', item.code)
           }} style={[styles.languageOption, language === item.code && styles.languageOptionActive]}><Text style={[styles.languageOptionText, language === item.code && styles.languageOptionTextActive]}>{item.label}</Text></Pressable>)}</ScrollView></View>
           <Text style={styles.authCardEyebrow}>{text.welcome}</Text>
-          <Text style={styles.authTitle}>{confirmationResult ? text.verify : createAccount ? text.create : text.login}</Text>
-          <Text style={styles.authSubtitle}>{confirmationResult ? `${text.verifyPrompt} ${phone}.` : authMode === 'phone' ? text.phonePrompt : 'Sign in securely to find nearby professionals and manage bookings.'}</Text>
-          {confirmationResult ? (
-            <>
-              <Text style={styles.fieldLabel}>{text.otp}</Text>
-              <TextInput value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" maxLength={6} style={[styles.input, styles.otpInput]} placeholder="000000" placeholderTextColor="#8b8d86" />
-              <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={verifyPhoneOtp} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Verifying…' : text.verifyOtp}</Text></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => { setConfirmationResult(null); setOtp('') }}><Text style={styles.authSwitch}>{text.changeNumber}</Text></Pressable>
-            </>
-          ) : authMode === 'phone' ? (
-            <>
-              <Text style={styles.fieldLabel}>{text.mobile}</Text>
-              <View style={styles.phoneInput}>
-                <Pressable accessibilityRole="button" onPress={() => setCountryModalOpen(true)} style={styles.countryButton}><Text style={styles.countryButtonText}>{authCountries.find((country) => country.code === countryCode)?.name ?? countryCode} (+{authCountries.find((country) => country.code === countryCode)?.callingCode ?? ''})</Text></Pressable>
-                <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" style={styles.phoneNumberInput} placeholder="98765 43210" placeholderTextColor="#8b8d86" />
-              </View>
-              <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={sendPhoneOtp} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Sending OTP…' : text.getOtp}</Text></Pressable>
-              <View style={styles.divider}><View /><Text>{text.or}</Text><View /></View>
-              <Pressable accessibilityRole="button" disabled={!request || !googleAuthAvailable || submitting || Boolean(authConfigurationError)} onPress={googleSignIn} style={styles.googleButton}>
-                <View style={styles.googleMark}><Text style={styles.googleMarkText}>G</Text></View><Text style={styles.googleButtonText}>{text.google}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => setAuthMode('email')}><Text style={styles.authSwitch}>{text.emailInstead}</Text></Pressable>
-            </>
-          ) : (
-            <>
+          <Text style={styles.authTitle}>{createAccount ? text.create : 'Login with email'}</Text>
+          <Text style={styles.authSubtitle}>Sign in securely to find nearby professionals and manage bookings.</Text>
               <Text style={styles.fieldLabel}>{text.email}</Text>
               <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" style={styles.input} placeholder="you@example.com" placeholderTextColor="#8b8d86" />
               <Text style={styles.fieldLabel}>{text.password}</Text>
               <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete={createAccount ? 'new-password' : 'current-password'} style={styles.input} placeholder="Minimum 6 characters" placeholderTextColor="#8b8d86" />
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={emailSignIn} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</Text></Pressable>
               <Pressable accessibilityRole="button" onPress={() => setCreateAccount((value) => !value)}><Text style={styles.authSwitch}>{createAccount ? text.existingAccount : text.newAccount}</Text></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => setAuthMode('phone')}><Text style={styles.authSwitch}>Use mobile OTP instead</Text></Pressable>
-            </>
-          )}
+              <View style={styles.divider}><View /><Text>{text.or}</Text><View /></View>
+              <Pressable accessibilityRole="button" disabled={!request || !googleAuthAvailable || submitting || Boolean(authConfigurationError)} onPress={googleSignIn} style={styles.googleButton}>
+                <View style={styles.googleMark}><Text style={styles.googleMarkText}>G</Text></View><Text style={styles.googleButtonText}>{text.google}</Text>
+              </Pressable>
           <Text style={styles.authFootnote}>Secure account access and protected booking data</Text>
-          <View nativeID="auth-recaptcha" style={styles.hiddenRecaptcha} />
         </View>
       </ScrollView>
-      <Modal visible={countryModalOpen} transparent animationType="slide" onRequestClose={() => setCountryModalOpen(false)}>
-        <View style={styles.countryModalBackdrop}><View style={styles.countryModal}><View style={styles.countryModalHeading}><Text style={styles.countryModalTitle}>Choose country</Text><Pressable onPress={() => setCountryModalOpen(false)}><Text style={styles.countryModalClose}>Close</Text></Pressable></View><ScrollView>{authCountries.map((country) => <Pressable key={country.code} onPress={() => { setCountryCode(country.code); setCountryModalOpen(false) }} style={styles.countryOption}><Text style={styles.countryOptionName}>{country.name}</Text><Text style={styles.countryOptionCode}>+{country.callingCode}</Text></Pressable>)}</ScrollView></View></View>
-      </Modal>
     </SafeAreaView>
   )
 }

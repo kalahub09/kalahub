@@ -1,20 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
-  RecaptchaVerifier,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth'
-import type { ConfirmationResult } from 'firebase/auth'
-import { parsePhoneNumberFromString } from 'libphonenumber-js'
-import type { CountryCode } from 'libphonenumber-js'
-import { authCountries, authLanguages, authText } from './authLocalization'
+import { authLanguages, authText } from './authLocalization'
 import type { AuthLanguage } from './authLocalization'
 import { authConfigurationError, getFirebaseAuth, supabase, syncSupabaseSession } from './auth'
 import type { AuthUserInfo } from './auth'
@@ -26,17 +21,11 @@ export default function AuthGate() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [createAccount, setCreateAccount] = useState(false)
-  const [authMode, setAuthMode] = useState<'phone' | 'email'>('phone')
   const [language, setLanguage] = useState<AuthLanguage>(() => {
     const saved = localStorage.getItem('kalahub.auth.language')
     return authLanguages.some((item) => item.code === saved) ? saved as AuthLanguage : 'en'
   })
-  const [countryCode, setCountryCode] = useState('IN')
-  const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState('')
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const recaptchaVerifier = useRef<RecaptchaVerifier | null>(null)
   const text = authText(language)
 
   useEffect(() => {
@@ -88,32 +77,6 @@ export default function AuthGate() {
     await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
   })
 
-  const sendPhoneOtp = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    void authenticate(async () => {
-      const parsed = parsePhoneNumberFromString(phone, countryCode as CountryCode)
-      if (!parsed?.isValid()) throw new Error('Enter a valid mobile number for the selected country.')
-      const normalized = parsed.number
-      if (!recaptchaVerifier.current) {
-        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', {
-          size: 'invisible',
-        })
-      }
-      const confirmation = await signInWithPhoneNumber(getFirebaseAuth(), normalized, recaptchaVerifier.current)
-      setConfirmationResult(confirmation)
-      setOtp('')
-    })
-  }
-
-  const verifyPhoneOtp = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    void authenticate(async () => {
-      if (!confirmationResult) throw new Error('Request a new OTP and try again.')
-      if (!/^\d{6}$/.test(otp)) throw new Error('Enter the 6-digit OTP.')
-      await confirmationResult.confirm(otp)
-    })
-  }
-
   const emailSignIn = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     void authenticate(async () => {
@@ -154,35 +117,15 @@ export default function AuthGate() {
           setLanguage(next)
           localStorage.setItem('kalahub.auth.language', next)
         }}>{authLanguages.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</select></label>
-        <div className="auth-heading"><small>{confirmationResult ? 'VERIFY MOBILE' : text.welcome}</small><h1>{confirmationResult ? text.verify : authMode === 'email' ? createAccount ? text.create : 'Login with email' : text.login}</h1><p>{confirmationResult ? `${text.verifyPrompt} ${phone}.` : authMode === 'email' ? 'Use your email and password to continue.' : text.phonePrompt}</p></div>
-        {confirmationResult ? (
-          <form onSubmit={verifyPhoneOtp}>
-            <label>{text.otp}<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} maxLength={6} required /></label>
-            <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Verifying…' : text.verifyOtp}</button>
-            <button className="auth-switch" type="button" onClick={() => { setConfirmationResult(null); setOtp('') }}>{text.changeNumber}</button>
-          </form>
-        ) : authMode === 'phone' ? (
-          <>
-            <form onSubmit={sendPhoneOtp}>
-              <label>{text.mobile}<div className="auth-phone-input"><select aria-label="Country calling code" value={countryCode} onChange={(event) => setCountryCode(event.target.value)}>{authCountries.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select><input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="98765 43210" required /></div></label>
-              <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Sending OTP…' : text.getOtp}</button>
-            </form>
-            <div className="auth-divider"><span>{text.or}</span></div>
-            <button className="auth-google" type="button" disabled={submitting || Boolean(authConfigurationError)} onClick={googleSignIn}><span className="google-mark">G</span>{text.google}</button>
-            <button className="auth-switch" type="button" onClick={() => setAuthMode('email')}>{text.emailInstead}</button>
-          </>
-        ) : (
-          <>
+        <div className="auth-heading"><small>{text.welcome}</small><h1>{createAccount ? text.create : 'Login with email'}</h1><p>Use your email and password to continue.</p></div>
             <form onSubmit={emailSignIn}>
               <label>{text.email}<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
               <label>{text.password}<input type="password" autoComplete={createAccount ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /></label>
               <button className="auth-submit" type="submit" disabled={submitting || Boolean(authConfigurationError)}>{submitting ? 'Please wait…' : createAccount ? text.create : text.signIn}</button>
             </form>
             <button className="auth-switch" type="button" onClick={() => setCreateAccount((value) => !value)}>{createAccount ? text.existingAccount : text.newAccount}</button>
-            <button className="auth-switch" type="button" onClick={() => setAuthMode('phone')}>Use mobile OTP instead</button>
-          </>
-        )}
-        <div id="auth-recaptcha" hidden aria-hidden="true" />
+            <div className="auth-divider"><span>{text.or}</span></div>
+            <button className="auth-google" type="button" disabled={submitting || Boolean(authConfigurationError)} onClick={googleSignIn}><span className="google-mark">G</span>{text.google}</button>
         <small className="auth-footnote">Secure account access and protected booking data</small>
       </section>
     </main>
