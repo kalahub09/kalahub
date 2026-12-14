@@ -10,7 +10,7 @@ import type { LucideIcon } from 'lucide-react'
 import { supabase } from './auth'
 import type { AuthUserInfo } from './auth'
 import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
-import { skillCount, skillGroups } from '../mobile/src/skillsCatalog'
+import { skillCount, skillGroups } from './skillsCatalog'
 import 'leaflet/dist/leaflet.css'
 import './App.css'
 
