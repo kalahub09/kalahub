@@ -7,6 +7,7 @@ import {
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
+  signInWithPopup,
   RecaptchaVerifier,
   signOut,
   updateProfile,
@@ -148,6 +149,16 @@ export default function MobileAuthGate({
     }
   }
 
+  const googleSignIn = () => {
+    if (Platform.OS === 'web') {
+      void authenticate(async () => {
+        await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider())
+      })
+      return
+    }
+    void promptAsync()
+  }
+
   const emailSignIn = () => {
     void authenticate(async () => {
       const firebaseAuth = getFirebaseAuth()
@@ -230,7 +241,7 @@ export default function MobileAuthGate({
               {authError ? <Text style={styles.authError}>{authError}</Text> : null}
               <Pressable accessibilityRole="button" disabled={submitting || Boolean(authConfigurationError)} onPress={sendPhoneOtp} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? 'Sending OTP…' : text.getOtp}</Text></Pressable>
               <View style={styles.divider}><View /><Text>{text.or}</Text><View /></View>
-              <Pressable accessibilityRole="button" disabled={!request || !googleAuthAvailable || submitting || Boolean(authConfigurationError)} onPress={() => { void promptAsync() }} style={styles.googleButton}>
+              <Pressable accessibilityRole="button" disabled={!request || !googleAuthAvailable || submitting || Boolean(authConfigurationError)} onPress={googleSignIn} style={styles.googleButton}>
                 <View style={styles.googleMark}><Text style={styles.googleMarkText}>G</Text></View><Text style={styles.googleButtonText}>{text.google}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => { setAuthMode('email'); setAuthError('') }}><Text style={styles.authSwitch}>{text.emailInstead}</Text></Pressable>

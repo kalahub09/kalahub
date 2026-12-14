@@ -35,7 +35,7 @@ export const googleClientIds = {
 }
 
 export const googleAuthAvailable = Platform.OS === 'web'
-  ? Boolean(process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID)
+  ? true
   : Boolean(
       process.env.EXPO_PUBLIC_GOOGLE_EXPO_CLIENT_ID
       || process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID

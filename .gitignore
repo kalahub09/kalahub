@@ -29,3 +29,5 @@ mobile/ios/
 *.njsproj
 *.sln
 *.sw?
+
+.vercel
