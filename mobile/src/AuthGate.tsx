@@ -182,7 +182,7 @@ export default function MobileAuthGate({
       const parsed = parsePhoneNumberFromString(phone, countryCode as CountryCode)
       if (!parsed?.isValid()) throw new Error('Enter a valid mobile number for the selected country.')
       if (!recaptchaVerifier.current) {
-        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', { size: 'normal' })
+        recaptchaVerifier.current = new RecaptchaVerifier(getFirebaseAuth(), 'auth-recaptcha', { size: 'invisible' })
       }
       const confirmation = await signInWithPhoneNumber(getFirebaseAuth(), parsed.number, recaptchaVerifier.current)
       setConfirmationResult(confirmation)
@@ -264,7 +264,7 @@ export default function MobileAuthGate({
             </>
           )}
           <Text style={styles.authFootnote}>Secure account access and protected booking data</Text>
-          <View nativeID="auth-recaptcha" />
+          <View nativeID="auth-recaptcha" style={styles.hiddenRecaptcha} />
         </View>
       </ScrollView>
       <Modal visible={countryModalOpen} transparent animationType="slide" onRequestClose={() => setCountryModalOpen(false)}>
@@ -313,6 +313,7 @@ const styles = StyleSheet.create({
   submitButtonText: { color: '#171717', fontSize: 12, fontWeight: '900' },
   authSwitch: { paddingVertical: 13, color: '#685812', fontSize: 11, fontWeight: '800', textAlign: 'center' },
   authFootnote: { marginTop: 8, color: '#9a9b94', fontSize: 9, lineHeight: 14, textAlign: 'center' },
+  hiddenRecaptcha: { display: 'none' },
   loadingCard: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { color: '#171717', fontSize: 12, fontWeight: '800' },
   countryModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(23,23,23,.46)' },
